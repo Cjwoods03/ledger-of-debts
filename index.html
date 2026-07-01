@@ -52,6 +52,27 @@ const darkCtx=darkCanvas.getContext('2d');darkCtx.imageSmoothingEnabled=false;
 const glowCanvas=document.createElement('canvas');glowCanvas.width=IC_W;glowCanvas.height=IC_H;
 const glowCtx=glowCanvas.getContext('2d');glowCtx.imageSmoothingEnabled=false;
 
+// Post-processing canvases (created once, cached)
+const vigCanvas=document.createElement('canvas');vigCanvas.width=IC_W;vigCanvas.height=IC_H;
+(()=>{
+  const vc=vigCanvas.getContext('2d');
+  // Radial gradient: transparent center → Apollo void at 40% opacity at corners
+  const vg=vc.createRadialGradient(IC_W/2,IC_H/2,IC_H*0.22,IC_W/2,IC_H/2,IC_W*0.68);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(9,10,20,0.40)');
+  vc.fillStyle=vg;vc.fillRect(0,0,IC_W,IC_H);
+})();
+
+const grainCanvas=document.createElement('canvas');grainCanvas.width=128;grainCanvas.height=128;
+(()=>{
+  const gc2=grainCanvas.getContext('2d');
+  const gid=gc2.createImageData(128,128);
+  for(let i=0;i<gid.data.length;i+=4){
+    const v=Math.random()<0.5?255:0;
+    gid.data[i]=gid.data[i+1]=gid.data[i+2]=v;gid.data[i+3]=255;
+  }
+  gc2.putImageData(gid,0,0);
+})();
+
 let scale=1,offsetX=0,offsetY=0;
 function computeScale(){return Math.max(1,Math.min(Math.floor(window.innerWidth/IC_W),Math.floor(window.innerHeight/IC_H)));}
 function resizeGC(){
@@ -493,6 +514,35 @@ function applyLightingPasses(time){
   ctx.fillStyle=PAL.DUSK_TINT;ctx.fillRect(0,0,IC_W,IC_H);
 }
 
+// ── Post-processing (applied to ic after lighting, before HUD) ──────────────
+function applyPostFX(){
+  if(!CFG.POST_FX)return;
+
+  // Color grade: warm multiply push at 8%, cool blue at 4%
+  ctx.globalCompositeOperation='multiply';
+  ctx.globalAlpha=0.08;
+  ctx.fillStyle=PAL.clay;  // Apollo clay #ad7757 — warm desaturated
+  ctx.fillRect(0,0,IC_W,IC_H);
+  ctx.globalAlpha=0.04;
+  ctx.fillStyle=PAL.night; // Apollo night #253a5e — deep blue (cools shadows)
+  ctx.fillRect(0,0,IC_W,IC_H);
+  ctx.globalCompositeOperation='source-over';
+  ctx.globalAlpha=1;
+
+  // Vignette: cached canvas composited source-over
+  ctx.drawImage(vigCanvas,0,0);
+
+  // Grain: 128×128 static noise tiled at random offset each frame, overlay at 3%
+  const gox=Math.floor(Math.random()*128),goy=Math.floor(Math.random()*128);
+  ctx.globalAlpha=0.030;
+  ctx.globalCompositeOperation='overlay';
+  for(let ry=-goy;ry<IC_H;ry+=128)
+    for(let rx=-gox;rx<IC_W;rx+=128)
+      ctx.drawImage(grainCanvas,rx,ry);
+  ctx.globalCompositeOperation='source-over';
+  ctx.globalAlpha=1;
+}
+
 // ── Quest system ─────────────────────────────────────────────────────────────
 function getQuestState(id){return save.quests[id]?.state||null;}
 function setQuestState(id,s){if(!save.quests[id])save.quests[id]={};save.quests[id].state=s;writeSave(save);}
@@ -631,6 +681,9 @@ function render(now){
 
   // PASSES 2 & 3: darkness + glow compositor
   applyLightingPasses(now);
+
+  // POST-FX: color grade, vignette, grain (before HUD so UI stays clean)
+  applyPostFX();
 
   renderHUD(now);
   renderDialogue(now);
