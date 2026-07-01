@@ -505,6 +505,19 @@ function applyLightingPasses(time){
   }
   glowCtx.globalAlpha=1;
 
+  // Tithe glow on glow pass (when pulse active)
+  const hs2=state.hudState;
+  if(hs2.glowPulse>0&&hs2.titheDisplay!==null){
+    const tRatio2=1-(Math.round(hs2.titheDisplay)-CFG.TITHE_FLOOR)/(CFG.TITHE_START-CFG.TITHE_FLOOR);
+    const tr=Math.round(TITHE_HOT.r+(TITHE_COLD.r-TITHE_HOT.r)*tRatio2);
+    const tg2=Math.round(TITHE_HOT.g+(TITHE_COLD.g-TITHE_HOT.g)*tRatio2);
+    const tb=Math.round(TITHE_HOT.b+(TITHE_COLD.b-TITHE_HOT.b)*tRatio2);
+    const tgrd=glowCtx.createRadialGradient(IC_W/2,23,0,IC_W/2,23,40*hs2.glowPulse);
+    tgrd.addColorStop(0,`rgba(${tr},${tg2},${tb},${(hs2.glowPulse*0.35).toFixed(2)})`);
+    tgrd.addColorStop(1,'rgba(0,0,0,0)');
+    glowCtx.fillStyle=tgrd;glowCtx.fillRect(0,0,IC_W,IC_H);
+  }
+
   // Composite glow pass onto ic additively
   ctx.globalCompositeOperation='lighter';
   ctx.drawImage(glowCanvas,0,0);
@@ -591,10 +604,6 @@ function renderHUD(now){
   ctx.strokeStyle=PAL.coal;ctx.strokeRect(pX+2.5,pY+2.5,pW-5,pH-5);
   ctx.fillStyle=PAL.clay;ctx.font='7px Georgia,serif';ctx.textAlign='center';ctx.fillText('THE TITHE',IC_W/2,pY+10);
   ctx.fillStyle=PAL.char;ctx.fillRect(pX+10,pY+12,pW-20,1);
-  if(hs.glowPulse>0){
-    ctx.save();ctx.shadowColor=titheCol;ctx.shadowBlur=Math.round(10*hs.glowPulse);
-    ctx.fillStyle=titheCol;ctx.font='bold 16px Georgia,serif';ctx.textAlign='center';ctx.fillText(dispVal.toLocaleString(),IC_W/2,pY+30);ctx.restore();
-  }
   ctx.fillStyle=titheCol;ctx.font='bold 16px Georgia,serif';ctx.textAlign='center';ctx.fillText(dispVal.toLocaleString(),IC_W/2,pY+30);
   const ms=save.skills.mining||{level:1,xp:0};
   ctx.fillStyle=PAL.PANEL_LT;ctx.fillRect(4,5,74,28);ctx.strokeStyle=PAL.copper;ctx.lineWidth=1;ctx.strokeRect(4.5,5.5,73,27);
@@ -665,6 +674,19 @@ function render(now){
     ctx.fillStyle=PAL.PANEL_DARK;ctx.fillRect(bx,by-7,S,5);
     ctx.fillStyle=PAL.copper;ctx.fillRect(bx,by-7,Math.floor(S*progress),5);
     ctx.strokeStyle=PAL.coal;ctx.lineWidth=1;ctx.strokeRect(bx,by-7,S,5);
+  }
+
+  // Ore glint: spark pixel sweeps across one ore tile every ~3s
+  {
+    const glintIdx=Math.floor(state.frame/180)%orePositions.length;
+    const glintProg=(state.frame%90)/90;
+    if(glintProg<0.8){
+      const gpos=orePositions[glintIdx];
+      if(!state.oreState[`${gpos.x},${gpos.y}`]?.depleted){
+        const gx=Math.round(gpos.x*S+glintProg*S+shX),gy=Math.round(gpos.y*S+4-camY+shY);
+        ctx.fillStyle=PAL.spark;ctx.fillRect(gx,gy,1,2);
+      }
+    }
   }
 
   for(const p of state.mineParticles){
