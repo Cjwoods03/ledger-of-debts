@@ -13,130 +13,59 @@
 <body>
 <canvas id="gameCanvas"></canvas>
 <script>
-// ============================================================
-// CONSTANTS
-// ============================================================
-const IC_W = 480, IC_H = 270;
-
-const CFG = {
-  TILE: 16, MAP_W: 30, MAP_H: 30,
-  MOVE_DURATION: 150, SAVE_KEY: 'ledgerOfDebts.save',
-  ORE_MINE_TIME: 2000, ORE_RESPAWN_TIME: 20000,
-  TITHE_RATES: { mining:-1.0, combat:-0.5, kill:+25, death:+500 },
-  TITHE_START: 10000, TITHE_FLOOR: 1000,
-  XP_CURVE: { base:100, multiplier:1.10 },
-  POST_FX: true,
+const IC_W=480,IC_H=270;
+const CFG={
+  TILE:16,MAP_W:30,MAP_H:30,MOVE_DURATION:150,SAVE_KEY:'ledgerOfDebts.save',
+  ORE_MINE_TIME:2000,ORE_RESPAWN_TIME:20000,
+  TITHE_RATES:{mining:-1.0,combat:-0.5,kill:+25,death:+500},
+  TITHE_START:10000,TITHE_FLOOR:1000,XP_CURVE:{base:100,multiplier:1.10},POST_FX:true,
 };
+const T={GRASS:0,DIRT:1,STONE:2,WATER:3,TEMPLE_FLOOR:4,COPPER_ORE:5,TEMPLE_WALL:7};
 
-const T = {
-  GRASS:0, DIRT:1, STONE:2, WATER:3,
-  TEMPLE_FLOOR:4, COPPER_ORE:5, TEMPLE_WALL:7,
+// ── Apollo Palette ──────────────────────────────────────────────────────────
+const PAL={
+  abyss:'#172038',night:'#253a5e',ocean:'#3c5e8b',sky:'#4f8fba',aqua:'#73bed3',mist:'#a4dddb',
+  grove:'#19332d',forest:'#25562e',grass:'#468232',meadow:'#75a743',leaf:'#a8ca58',sage:'#d0da91',
+  soil:'#4d2b32',umber:'#7a4841',clay:'#ad7757',sand:'#c09473',tan:'#d7b594',bone:'#e7d5b3',
+  char:'#341c27',coal:'#602c2c',ember:'#884b2b',copper:'#be772b',flame:'#de9e41',spark:'#e8c170',
+  crypt:'#241527',wine:'#411d31',blood:'#752438',rust:'#a53030',heat:'#cf573c',glow:'#da863e',
+  void2:'#1e1d39',plum:'#402751',arcane:'#7a367b',myst:'#a23e8c',fuchsia:'#c65197',blush:'#df84a5',
+  void:'#090a14',ink:'#10141f',shadow:'#151d28',dusk:'#202e37',slate:'#394a50',fog:'#577277',
+  stone:'#819796',dust:'#a8b5b2',pale:'#c7cfcc',brand:'#ebede9',
+  PANEL_BG:'rgba(9,10,20,0.88)',PANEL_LT:'rgba(9,10,20,0.78)',PANEL_DARK:'rgba(9,10,20,0.70)',
+  DLG_BG:'rgba(9,10,20,0.96)',DUSK_TINT:'rgba(36,21,39,0.12)',ENTITY_SH:'rgba(9,10,20,0.40)',
 };
+function _hexRgb(h){return{r:parseInt(h.slice(1,3),16),g:parseInt(h.slice(3,5),16),b:parseInt(h.slice(5,7),16)};}
+const TITHE_HOT=_hexRgb(PAL.blood),TITHE_COLD=_hexRgb(PAL.brand);
 
-// ============================================================
-// APOLLO PALETTE  (46 colors by AdamCYounis — full set locked here)
-// Role assignments: darkest blues/blacks = terrain shadow & darkness layer;
-// browns/grays = dirt, stone; orange/red ramp = fire, embers, ore, warm light;
-// PAL.brand (near-white) = Tithe brand ONLY.
-// ============================================================
-const PAL = {
-  // ── Blues / night / water ──────────────────────────────────
-  abyss:   '#172038',  // darkest blue-black (water base, sky)
-  night:   '#253a5e',  // deep night
-  ocean:   '#3c5e8b',  // mid water
-  sky:     '#4f8fba',  // water shimmer
-  aqua:    '#73bed3',
-  mist:    '#a4dddb',
-  // ── Greens ────────────────────────────────────────────────
-  grove:   '#19332d',  // dark grass shadow
-  forest:  '#25562e',  // grass base
-  grass:   '#468232',  // grass bright
-  meadow:  '#75a743',
-  leaf:    '#a8ca58',
-  sage:    '#d0da91',
-  // ── Earth / warm browns ───────────────────────────────────
-  soil:    '#4d2b32',  // dirt shadow
-  umber:   '#7a4841',  // dirt base
-  clay:    '#ad7757',  // dirt bright / player shirt
-  sand:    '#c09473',  // player skin
-  tan:     '#d7b594',  // UI value text
-  bone:    '#e7d5b3',  // dialogue text
-  // ── Ember / ore / warm-light ramp ─────────────────────────
-  char:    '#341c27',  // darkest ember (UI dim, dividers)
-  coal:    '#602c2c',  // ore vein dark / ember particle dark
-  ember:   '#884b2b',  // ore vein mid / ember base
-  copper:  '#be772b',  // ore highlight / UI borders / NPC accent
-  flame:   '#de9e41',  // ore bright pixel / brazier tip
-  spark:   '#e8c170',  // brightest flame
-  // ── Hot reds / glow ───────────────────────────────────────
-  crypt:   '#241527',  // temple floor dark
-  wine:    '#411d31',  // temple floor mid / NPC robe body
-  blood:   '#752438',  // tithe color at 10k (hot/deep red)
-  rust:    '#a53030',
-  heat:    '#cf573c',
-  glow:    '#da863e',  // warm radial light color
-  // ── Purples / arcane / temple ─────────────────────────────
-  void2:   '#1e1d39',  // temple wall dark
-  plum:    '#402751',  // temple wall mid
-  arcane:  '#7a367b',  // temple glow
-  myst:    '#a23e8c',
-  fuchsia: '#c65197',
-  blush:   '#df84a5',
-  // ── Grays (stone, UI chrome) ──────────────────────────────
-  void:    '#090a14',  // BG / panel bg (darkest)
-  ink:     '#10141f',  // eyes / darkness layer
-  shadow:  '#151d28',  // stone darkest / XP bg
-  dusk:    '#202e37',  // stone base
-  slate:   '#394a50',  // stone mid / ore stone base
-  fog:     '#577277',  // stone bright
-  stone:   '#819796',
-  dust:    '#a8b5b2',
-  pale:    '#c7cfcc',
-  brand:   '#ebede9',  // ← TITHE BRAND ONLY — near-white, nothing else uses this
+// ── Canvas setup ────────────────────────────────────────────────────────────
+const gc=document.getElementById('gameCanvas');
+const gcCtx=gc.getContext('2d');gcCtx.imageSmoothingEnabled=false;
 
-  // ── Semantic overlays (Apollo RGB values, with alpha) ─────
-  PANEL_BG:    'rgba(9,10,20,0.88)',   // void at 88%
-  PANEL_LT:    'rgba(9,10,20,0.78)',   // void at 78%
-  PANEL_DARK:  'rgba(9,10,20,0.70)',   // void at 70%
-  DLG_BG:      'rgba(9,10,20,0.96)',   // void at 96%
-  DARK_FILL:   'rgba(16,20,31,0.82)',  // ink
-  TEMPLE_GLOW: 'rgba(122,54,123,0.12)',// arcane
-  DUSK_TINT:   'rgba(36,21,39,0.12)',  // char/crypt warm
-  ENTITY_SH:   'rgba(9,10,20,0.40)',   // entity shadow
-};
+const ic=document.createElement('canvas');ic.width=IC_W;ic.height=IC_H;
+const ctx=ic.getContext('2d');ctx.imageSmoothingEnabled=false;
 
-// Tithe color endpoints (parsed once for interpolation)
-function _hexRgb(h){ return{ r:parseInt(h.slice(1,3),16), g:parseInt(h.slice(3,5),16), b:parseInt(h.slice(5,7),16) }; }
-const TITHE_HOT  = _hexRgb(PAL.blood);   // deep red at 10,000 marks
-const TITHE_COLD = _hexRgb(PAL.brand);   // near-white at 1,000 marks
+// Lighting compositor canvases (created once, outside frame loop)
+const darkCanvas=document.createElement('canvas');darkCanvas.width=IC_W;darkCanvas.height=IC_H;
+const darkCtx=darkCanvas.getContext('2d');darkCtx.imageSmoothingEnabled=false;
 
-// ============================================================
-// CANVAS SETUP
-// ============================================================
-const gc    = document.getElementById('gameCanvas');
-const gcCtx = gc.getContext('2d');
-gcCtx.imageSmoothingEnabled = false;
+const glowCanvas=document.createElement('canvas');glowCanvas.width=IC_W;glowCanvas.height=IC_H;
+const glowCtx=glowCanvas.getContext('2d');glowCtx.imageSmoothingEnabled=false;
 
-const ic    = document.createElement('canvas');
-ic.width = IC_W; ic.height = IC_H;
-const ctx   = ic.getContext('2d');
-ctx.imageSmoothingEnabled = false;
-
-let scale = 1, offsetX = 0, offsetY = 0;
-function computeScale(){ return Math.max(1,Math.min(Math.floor(window.innerWidth/IC_W),Math.floor(window.innerHeight/IC_H))); }
+let scale=1,offsetX=0,offsetY=0;
+function computeScale(){return Math.max(1,Math.min(Math.floor(window.innerWidth/IC_W),Math.floor(window.innerHeight/IC_H)));}
 function resizeGC(){
-  scale=computeScale(); offsetX=Math.floor((window.innerWidth-IC_W*scale)/2); offsetY=Math.floor((window.innerHeight-IC_H*scale)/2);
-  gc.width=window.innerWidth; gc.height=window.innerHeight; gcCtx.imageSmoothingEnabled=false;
+  scale=computeScale();offsetX=Math.floor((window.innerWidth-IC_W*scale)/2);offsetY=Math.floor((window.innerHeight-IC_H*scale)/2);
+  gc.width=window.innerWidth;gc.height=window.innerHeight;gcCtx.imageSmoothingEnabled=false;
 }
-window.addEventListener('resize',resizeGC); resizeGC();
+window.addEventListener('resize',resizeGC);resizeGC();
 
-// ============================================================
-// MAP
-// ============================================================
+// ── Map ─────────────────────────────────────────────────────────────────────
 const orePositions=[{x:23,y:15},{x:25,y:15},{x:27,y:16},{x:23,y:17},{x:26,y:18},{x:24,y:19},{x:27,y:20},{x:25,y:21}];
+const BRAZIERS=[{x:19,y:6},{x:23,y:6}];
 
 function buildMap(){
-  const tiles=[]; let seed=42;
+  const tiles=[];let seed=42;
   const rng=()=>{seed=(seed*1664525+1013904223)&0xffffffff;return(seed>>>0)/0xffffffff;};
   for(let y=0;y<CFG.MAP_H;y++){
     tiles[y]=[];
@@ -159,22 +88,15 @@ const tileVariants=[];
 {let vs=17;const vr=()=>{vs=(vs*1664525+1013904223)&0xffffffff;return(vs>>>0)%16;};
 for(let y=0;y<CFG.MAP_H;y++){tileVariants[y]=[];for(let x=0;x<CFG.MAP_W;x++)tileVariants[y][x]=vr();}}
 
-// ============================================================
-// SAVE / LOAD
-// ============================================================
+// ── Save/Load ───────────────────────────────────────────────────────────────
 function defaultSave(){return{version:1,player:{x:14,y:14},tithe:CFG.TITHE_START,skills:{mining:{xp:0,level:1}},oreCounts:{copper:0},oreRespawn:{},quests:{}};}
 function loadSave(){try{const r=localStorage.getItem(CFG.SAVE_KEY);return r?Object.assign(defaultSave(),JSON.parse(r)):defaultSave();}catch(e){return defaultSave();}}
 function writeSave(sv){localStorage.setItem(CFG.SAVE_KEY,JSON.stringify(sv));}
 
-// ============================================================
-// XP
-// ============================================================
 function xpForLevel(lvl){let t=0;for(let i=1;i<lvl;i++)t+=Math.floor(CFG.XP_CURVE.base*Math.pow(CFG.XP_CURVE.multiplier,i-1));return t;}
 function levelForXp(xp){let l=1;while(xpForLevel(l+1)<=xp)l++;return l;}
 
-// ============================================================
-// PATHFINDING (A*)
-// ============================================================
+// ── Pathfinding ─────────────────────────────────────────────────────────────
 function findPath(tileMap,sx,sy,ex,ey){
   const W=CFG.MAP_W,H=CFG.MAP_H;
   const ok=(x,y)=>x>=0&&y>=0&&x<W&&y<H&&tileMap[y][x]!==T.WATER&&tileMap[y][x]!==T.TEMPLE_WALL&&tileMap[y][x]!==T.COPPER_ORE;
@@ -197,31 +119,23 @@ function findPath(tileMap,sx,sy,ex,ey){
   return[];
 }
 
-// ============================================================
-// TILE RENDERING  — Apollo palette, 3 variants per type
-// ============================================================
+// ── Tile rendering ───────────────────────────────────────────────────────────
 function drawTile(ctx,type,px,py,v,frame){
-  const S=CFG.TILE;
-  px=Math.round(px);py=Math.round(py);
+  const S=CFG.TILE;px=Math.round(px);py=Math.round(py);
   ctx.save();ctx.translate(px,py);
   switch(type){
     case T.GRASS:{
-      // 3 variants: forest/grove/groove
-      const bases=[PAL.forest,PAL.grove,PAL.forest];
-      ctx.fillStyle=bases[v%3];ctx.fillRect(0,0,S,S);
-      // Grass blade accents (3 positions per variant)
+      ctx.fillStyle=[PAL.forest,PAL.grove,PAL.forest][v%3];ctx.fillRect(0,0,S,S);
       ctx.fillStyle=v%3===1?PAL.grass:PAL.grove;
       if(v%4===0){ctx.fillRect(3,4,1,2);ctx.fillRect(10,10,1,2);}
       if(v%4===1){ctx.fillRect(7,3,1,2);ctx.fillRect(2,11,1,2);}
       if(v%4===2){ctx.fillRect(12,5,1,2);ctx.fillRect(5,12,1,2);}
       if(v%4===3){ctx.fillRect(1,7,1,2);ctx.fillRect(13,9,1,2);}
-      // Random bright blade on some tiles
       if(v%5===0){ctx.fillStyle=PAL.grass;ctx.fillRect(8,2,1,3);}
       break;
     }
     case T.DIRT:{
-      const bases=[PAL.umber,PAL.soil,PAL.umber];
-      ctx.fillStyle=bases[v%3];ctx.fillRect(0,0,S,S);
+      ctx.fillStyle=[PAL.umber,PAL.soil,PAL.umber][v%3];ctx.fillRect(0,0,S,S);
       ctx.fillStyle=PAL.soil;
       if(v%3===0){ctx.fillRect(4,5,3,1);ctx.fillRect(11,9,3,1);}
       if(v%3===1){ctx.fillRect(7,2,3,1);ctx.fillRect(3,11,3,1);}
@@ -229,65 +143,39 @@ function drawTile(ctx,type,px,py,v,frame){
       break;
     }
     case T.STONE:{
-      const bases=[PAL.dusk,PAL.slate,PAL.dusk];
-      ctx.fillStyle=bases[v%3];ctx.fillRect(0,0,S,S);
-      ctx.strokeStyle=PAL.shadow;ctx.lineWidth=1;
-      ctx.beginPath();
+      ctx.fillStyle=[PAL.dusk,PAL.slate,PAL.dusk][v%3];ctx.fillRect(0,0,S,S);
+      ctx.strokeStyle=PAL.shadow;ctx.lineWidth=1;ctx.beginPath();
       if(v%3===0){ctx.moveTo(2,6);ctx.lineTo(7,8);ctx.lineTo(5,13);}
       if(v%3===1){ctx.moveTo(9,2);ctx.lineTo(11,10);}
       if(v%3===2){ctx.moveTo(4,4);ctx.lineTo(10,12);}
       ctx.stroke();
-      // Light edge highlight
-      ctx.fillStyle=PAL.fog;
-      if(v%4===0)ctx.fillRect(0,0,S,1);
-      if(v%4===1)ctx.fillRect(0,0,1,S);
+      ctx.fillStyle=PAL.fog;if(v%4===0)ctx.fillRect(0,0,S,1);if(v%4===1)ctx.fillRect(0,0,1,S);
       break;
     }
     case T.WATER:{
-      // Cycle 3 Apollo blues over time
-      const blues=[PAL.abyss,PAL.night,PAL.ocean];
       const bi=Math.floor(frame/25)%3;
-      ctx.fillStyle=blues[(v+bi)%3];ctx.fillRect(0,0,S,S);
-      // Shimmer stripe
-      ctx.fillStyle=PAL.sky;
-      ctx.globalAlpha=0.35+0.12*Math.sin(frame/20+v);
-      ctx.fillRect(2,Math.floor(((frame/30+v*0.4)%1)*S),S-4,1);
-      ctx.globalAlpha=1;
+      ctx.fillStyle=[PAL.abyss,PAL.night,PAL.ocean][(v+bi)%3];ctx.fillRect(0,0,S,S);
+      ctx.fillStyle=PAL.sky;ctx.globalAlpha=0.35+0.12*Math.sin(frame/20+v);
+      ctx.fillRect(2,Math.floor(((frame/30+v*0.4)%1)*S),S-4,1);ctx.globalAlpha=1;
       break;
     }
     case T.TEMPLE_FLOOR:{
-      ctx.fillStyle=v%2===0?PAL.wine:PAL.crypt;
-      ctx.fillRect(0,0,S,S);
-      // Grout lines from Apollo void
+      ctx.fillStyle=v%2===0?PAL.wine:PAL.crypt;ctx.fillRect(0,0,S,S);
       ctx.strokeStyle=PAL.void;ctx.lineWidth=1;
-      if(v%2===0){
-        ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(S,8);ctx.stroke();
-        ctx.beginPath();ctx.moveTo(8,0);ctx.lineTo(8,S);ctx.stroke();
-      }
-      // Subtle grain
-      ctx.fillStyle=PAL.crypt;
-      if(v%4===2)ctx.fillRect(3,3,1,1);
-      if(v%4===3)ctx.fillRect(12,11,1,1);
+      if(v%2===0){ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(S,8);ctx.stroke();ctx.beginPath();ctx.moveTo(8,0);ctx.lineTo(8,S);ctx.stroke();}
+      ctx.fillStyle=PAL.crypt;if(v%4===2)ctx.fillRect(3,3,1,1);if(v%4===3)ctx.fillRect(12,11,1,1);
       break;
     }
     case T.TEMPLE_WALL:{
       ctx.fillStyle=PAL.plum;ctx.fillRect(0,0,S,S);
-      ctx.fillStyle=PAL.void2;
-      ctx.fillRect(1,1,S-2,3);ctx.fillRect(1,S-4,S-2,3);
-      // Mortar accent
-      ctx.fillStyle=PAL.arcane;ctx.globalAlpha=0.18;
-      ctx.fillRect(0,0,S,1);ctx.fillRect(0,S-1,S,1);
-      ctx.globalAlpha=1;
+      ctx.fillStyle=PAL.void2;ctx.fillRect(1,1,S-2,3);ctx.fillRect(1,S-4,S-2,3);
+      ctx.fillStyle=PAL.arcane;ctx.globalAlpha=0.18;ctx.fillRect(0,0,S,1);ctx.fillRect(0,S-1,S,1);ctx.globalAlpha=1;
       break;
     }
     case T.COPPER_ORE:{
-      // Stone base (slate)
-      ctx.fillStyle=PAL.slate;ctx.fillRect(0,0,S,S);
-      ctx.fillStyle=PAL.shadow;ctx.fillRect(0,S-1,S,1);
-      // Ore vein: 3-tone (coal → ember → copper → flame highlight)
-      ctx.fillStyle=PAL.coal; ctx.fillRect(3,4,4,3);ctx.fillRect(8,7,3,4);
+      ctx.fillStyle=PAL.slate;ctx.fillRect(0,0,S,S);ctx.fillStyle=PAL.shadow;ctx.fillRect(0,S-1,S,1);
+      ctx.fillStyle=PAL.coal;ctx.fillRect(3,4,4,3);ctx.fillRect(8,7,3,4);
       ctx.fillStyle=PAL.ember;ctx.fillRect(4,5,2,2);ctx.fillRect(9,8,2,2);
-      ctx.fillStyle=PAL.copper;ctx.fillRect(4,5,1,1);ctx.fillRect(9,8,1,1);
       ctx.fillStyle=PAL.flame;ctx.fillRect(4,5,1,1);ctx.fillRect(9,8,1,1);
       break;
     }
@@ -297,102 +185,64 @@ function drawTile(ctx,type,px,py,v,frame){
 }
 
 function drawCrackedOre(ctx,px,py){
-  const S=CFG.TILE;
-  px=Math.round(px);py=Math.round(py);
+  const S=CFG.TILE;px=Math.round(px);py=Math.round(py);
   ctx.save();ctx.translate(px,py);
   ctx.fillStyle=PAL.slate;ctx.fillRect(0,0,S,S);
   ctx.fillStyle=PAL.coal;ctx.fillRect(3,4,4,3);ctx.fillRect(8,7,3,4);
   ctx.fillStyle=PAL.ember;ctx.fillRect(4,5,2,2);ctx.fillRect(9,8,2,2);
-  // Crack lines in void
   ctx.strokeStyle=PAL.void;ctx.lineWidth=1;
   ctx.beginPath();ctx.moveTo(2,2);ctx.lineTo(13,13);ctx.stroke();
   ctx.beginPath();ctx.moveTo(11,2);ctx.lineTo(5,13);ctx.stroke();
   ctx.restore();
 }
 
-// ============================================================
-// PLAYER RENDERING
-// ============================================================
 function drawPlayer(ctx,px,py,facing,phase,breathBob){
-  const cx=Math.round(px+CFG.TILE/2), cy=Math.round(py+CFG.TILE/2);
+  const cx=Math.round(px+CFG.TILE/2),cy=Math.round(py+CFG.TILE/2);
   const bob=Math.round(breathBob||0);
   ctx.save();ctx.translate(cx,cy);
-  // Shadow
-  ctx.fillStyle=PAL.ENTITY_SH;
-  ctx.beginPath();ctx.ellipse(0,6,4,2,0,0,Math.PI*2);ctx.fill();
-  // Legs (soil)
-  ctx.fillStyle=PAL.soil;
-  ctx.fillRect(-3,2+bob,2,4);ctx.fillRect(1,2-bob,2,4);
-  // Body (clay shirt)
+  ctx.fillStyle=PAL.ENTITY_SH;ctx.beginPath();ctx.ellipse(0,6,4,2,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=PAL.soil;ctx.fillRect(-3,2+bob,2,4);ctx.fillRect(1,2-bob,2,4);
   ctx.fillStyle=PAL.clay;ctx.fillRect(-3,-2,6,5);
-  // Head (sand skin)
   ctx.fillStyle=PAL.sand;ctx.fillRect(-2,-7,4,5);
-  // Eyes (ink)
   ctx.fillStyle=PAL.ink;
-  if(facing==='right')     ctx.fillRect(1,-6,1,1);
-  else if(facing==='left') ctx.fillRect(-2,-6,1,1);
-  else if(facing==='up')  {ctx.fillRect(-1,-7,1,1);ctx.fillRect(1,-7,1,1);}
-  else                    {ctx.fillRect(-1,-5,1,1);ctx.fillRect(1,-5,1,1);}
-  // Hair (char)
+  if(facing==='right')ctx.fillRect(1,-6,1,1);
+  else if(facing==='left')ctx.fillRect(-2,-6,1,1);
+  else if(facing==='up'){ctx.fillRect(-1,-7,1,1);ctx.fillRect(1,-7,1,1);}
+  else{ctx.fillRect(-1,-5,1,1);ctx.fillRect(1,-5,1,1);}
   ctx.fillStyle=PAL.char;ctx.fillRect(-2,-7,4,2);
   ctx.restore();
 }
 
-// ============================================================
-// NPC (Clerk Odessa)
-// ============================================================
 function drawNPC(ctx,px,py,breathBob){
-  const S=CFG.TILE;
-  const cx=Math.round(px+S/2),cy=Math.round(py+S/2);
-  const bob=Math.round(breathBob||0);
+  const S=CFG.TILE,cx=Math.round(px+S/2),cy=Math.round(py+S/2),bob=Math.round(breathBob||0);
   ctx.save();ctx.translate(cx,cy);
-  // Shadow
-  ctx.fillStyle=PAL.ENTITY_SH;
-  ctx.beginPath();ctx.ellipse(0,6,4,2,0,0,Math.PI*2);ctx.fill();
-  // Robe body (wine)
+  ctx.fillStyle=PAL.ENTITY_SH;ctx.beginPath();ctx.ellipse(0,6,4,2,0,0,Math.PI*2);ctx.fill();
   ctx.fillStyle=PAL.wine;ctx.fillRect(-3,-1,6,8+bob);
-  // Upper robe (crypt)
   ctx.fillStyle=PAL.crypt;ctx.fillRect(-3,-4,6,4);
-  // Head (sand)
   ctx.fillStyle=PAL.sand;ctx.fillRect(-2,-8,4,5);
-  // Hood (void2)
   ctx.fillStyle=PAL.void2;ctx.fillRect(-3,-9,6,3);ctx.fillRect(-3,-6,1,3);ctx.fillRect(2,-6,1,3);
-  // Eyes (ink)
   ctx.fillStyle=PAL.ink;ctx.fillRect(-1,-7,1,1);ctx.fillRect(1,-7,1,1);
-  // Copper accent
   ctx.fillStyle=PAL.copper;ctx.fillRect(-1,-1,2,7);
   ctx.restore();
-  // Name label
   ctx.fillStyle=PAL.PANEL_DARK;ctx.fillRect(px,py-12,46,10);
-  ctx.fillStyle=PAL.tan;ctx.font='7px Georgia,serif';ctx.textAlign='left';
-  ctx.fillText('Clerk Odessa',px+1,py-4);
+  ctx.fillStyle=PAL.tan;ctx.font='7px Georgia,serif';ctx.textAlign='left';ctx.fillText('Clerk Odessa',px+1,py-4);
 }
 
-// ============================================================
-// BRAZIER
-// ============================================================
 function drawBrazier(ctx,px,py,frame){
-  const f=Math.floor(frame/8)%4;
-  px=Math.round(px);py=Math.round(py);
+  const f=Math.floor(frame/8)%4;px=Math.round(px);py=Math.round(py);
   ctx.save();ctx.translate(px,py);
-  ctx.fillStyle=PAL.slate;ctx.fillRect(5,10,6,4);
-  ctx.fillStyle=PAL.dusk;ctx.fillRect(6,13,4,2);
-  const fc=[PAL.coal,PAL.ember,PAL.copper,PAL.copper];
-  ctx.fillStyle=fc[f];
+  ctx.fillStyle=PAL.slate;ctx.fillRect(5,10,6,4);ctx.fillStyle=PAL.dusk;ctx.fillRect(6,13,4,2);
+  ctx.fillStyle=[PAL.coal,PAL.ember,PAL.copper,PAL.copper][f];
   if(f===0)ctx.fillRect(6,7,4,4);
   if(f===1){ctx.fillRect(5,6,4,5);ctx.fillRect(9,8,2,3);}
   if(f===2){ctx.fillRect(6,5,4,6);ctx.fillRect(5,8,2,3);}
   if(f===3){ctx.fillRect(6,7,5,4);ctx.fillRect(5,9,2,2);}
-  ctx.fillStyle=PAL.flame;
-  if(f===1||f===2)ctx.fillRect(7,5,2,2);
+  ctx.fillStyle=PAL.flame;if(f===1||f===2)ctx.fillRect(7,5,2,2);
   ctx.restore();
 }
 
-// ============================================================
-// GAME STATE
-// ============================================================
-const tiles=buildMap();
-let save=loadSave();
+// ── Game state ───────────────────────────────────────────────────────────────
+const tiles=buildMap();let save=loadSave();
 
 const state={
   player:{x:save.player.x,y:save.player.y,renderX:save.player.x*CFG.TILE,renderY:save.player.y*CFG.TILE,
@@ -406,17 +256,11 @@ for(const[k,v]of Object.entries(save.oreRespawn))state.oreState[k]={depleted:tru
 function easeInOut(t){return t<0.5?2*t*t:-1+(4-2*t)*t;}
 function easeOut(t){return 1-(1-t)*(1-t);}
 
-// ============================================================
-// TITHE
-// ============================================================
 function adjustTithe(amount,source){
-  const prev=save.tithe;
-  save.tithe=Math.max(CFG.TITHE_FLOOR,save.tithe+amount);
-  const hs=state.hudState;
-  hs.titheAnimFrom=hs.titheDisplay??prev;hs.titheAnimStart=performance.now();hs.glowPulse=1;
+  const prev=save.tithe;save.tithe=Math.max(CFG.TITHE_FLOOR,save.tithe+amount);
+  const hs=state.hudState;hs.titheAnimFrom=hs.titheDisplay??prev;hs.titheAnimStart=performance.now();hs.glowPulse=1;
   writeSave(save);return save.tithe-prev;
 }
-
 function awardXP(skill,amount){
   if(!save.skills[skill])save.skills[skill]={xp:0,level:1};
   save.skills[skill].xp+=amount;save.skills[skill].level=levelForXp(save.skills[skill].xp);
@@ -424,26 +268,16 @@ function awardXP(skill,amount){
   writeSave(save);
 }
 
-// ============================================================
-// CAMERA
-// ============================================================
 function updateCamera(){
-  const p=state.player;
   state.camera.x=0;
-  state.camera.y=Math.max(0,Math.min(CFG.MAP_H*CFG.TILE-IC_H,p.renderY+CFG.TILE/2-IC_H/2));
+  state.camera.y=Math.max(0,Math.min(CFG.MAP_H*CFG.TILE-IC_H,state.player.renderY+CFG.TILE/2-IC_H/2));
 }
-
-// ============================================================
-// MOVEMENT
-// ============================================================
 function movePlayerAlongPath(dt){
   const p=state.player;
   if(!p.moving&&p.path.length>0){
-    const next=p.path.shift();
-    p.moveFrom={x:p.x,y:p.y};p.moveTo=next;p.moving=true;p.moveProgress=0;
+    const next=p.path.shift();p.moveFrom={x:p.x,y:p.y};p.moveTo=next;p.moving=true;p.moveProgress=0;
     const dx=next.x-p.x,dy=next.y-p.y;
-    if(dx>0)p.facing='right';else if(dx<0)p.facing='left';
-    else if(dy>0)p.facing='down';else p.facing='up';
+    if(dx>0)p.facing='right';else if(dx<0)p.facing='left';else if(dy>0)p.facing='down';else p.facing='up';
   }
   if(p.moving){
     p.moveProgress+=dt/CFG.MOVE_DURATION;
@@ -458,53 +292,37 @@ function movePlayerAlongPath(dt){
   }
 }
 
-// ============================================================
-// INPUT
-// ============================================================
 const keys={};
-document.addEventListener('keydown',e=>{keys[e.key]=true;});
-document.addEventListener('keyup',  e=>{keys[e.key]=false;});
+document.addEventListener('keydown',e=>{keys[e.key]=true;});document.addEventListener('keyup',e=>{keys[e.key]=false;});
 let keyCD=0;
-
 function handleKeyboard(dt){
-  keyCD-=dt;
-  if(keyCD>0||state.player.moving||state.player.path.length>0)return;
+  keyCD-=dt;if(keyCD>0||state.player.moving||state.player.path.length>0)return;
   let dx=0,dy=0;
-  if(keys['ArrowLeft']||keys['a']||keys['A'])dx=-1;
-  if(keys['ArrowRight']||keys['d']||keys['D'])dx=1;
-  if(keys['ArrowUp']||keys['w']||keys['W'])dy=-1;
-  if(keys['ArrowDown']||keys['s']||keys['S'])dy=1;
+  if(keys['ArrowLeft']||keys['a']||keys['A'])dx=-1;if(keys['ArrowRight']||keys['d']||keys['D'])dx=1;
+  if(keys['ArrowUp']||keys['w']||keys['W'])dy=-1;if(keys['ArrowDown']||keys['s']||keys['S'])dy=1;
   if(!dx&&!dy)return;
   const nx=state.player.x+dx,ny=state.player.y+dy;
   if(nx<0||ny<0||nx>=CFG.MAP_W||ny>=CFG.MAP_H)return;
-  const t=tiles[ny][nx];
-  if(t===T.WATER||t===T.TEMPLE_WALL||t===T.COPPER_ORE)return;
+  const t=tiles[ny][nx];if(t===T.WATER||t===T.TEMPLE_WALL||t===T.COPPER_ORE)return;
   state.player.path=[{x:nx,y:ny}];keyCD=CFG.MOVE_DURATION;
 }
 
 function toIC(cx,cy){return{x:Math.floor((cx-offsetX)/scale),y:Math.floor((cy-offsetY)/scale)};}
-
 gc.addEventListener('click',handleClick,true);
 function handleClick(e){
   if(dlg.active){advanceDialogue();return;}
   const ic2=toIC(e.clientX,e.clientY);
-  const wx=Math.floor((ic2.x+state.camera.x)/CFG.TILE);
-  const wy=Math.floor((ic2.y+state.camera.y)/CFG.TILE);
+  const wx=Math.floor((ic2.x+state.camera.x)/CFG.TILE),wy=Math.floor((ic2.y+state.camera.y)/CFG.TILE);
   if(wx<0||wy<0||wx>=CFG.MAP_W||wy>=CFG.MAP_H)return;
   if(Math.abs(wx-21)<=1&&Math.abs(wy-7)<=1){interactOdessa();return;}
   const tt=tiles[wy][wx];
   if(tt===T.COPPER_ORE){
-    const oreKey=`${wx},${wy}`;
-    if(state.oreState[oreKey]?.depleted)return;
-    const dirs=[[0,-1],[0,1],[-1,0],[1,0]];
-    let best=null,bestD=Infinity;
+    const oreKey=`${wx},${wy}`;if(state.oreState[oreKey]?.depleted)return;
+    const dirs=[[0,-1],[0,1],[-1,0],[1,0]];let best=null,bestD=Infinity;
     for(const[ddx,ddy]of dirs){
-      const ax=wx+ddx,ay=wy+ddy;
-      if(ax<0||ay<0||ax>=CFG.MAP_W||ay>=CFG.MAP_H)continue;
-      const at=tiles[ay][ax];
-      if(at===T.WATER||at===T.TEMPLE_WALL||at===T.COPPER_ORE)continue;
-      const d=Math.abs(ax-state.player.x)+Math.abs(ay-state.player.y);
-      if(d<bestD){bestD=d;best={x:ax,y:ay};}
+      const ax=wx+ddx,ay=wy+ddy;if(ax<0||ay<0||ax>=CFG.MAP_W||ay>=CFG.MAP_H)continue;
+      const at=tiles[ay][ax];if(at===T.WATER||at===T.TEMPLE_WALL||at===T.COPPER_ORE)continue;
+      const d=Math.abs(ax-state.player.x)+Math.abs(ay-state.player.y);if(d<bestD){bestD=d;best={x:ax,y:ay};}
     }
     if(!best)return;
     state.player.path=findPath(tiles,state.player.x,state.player.y,best.x,best.y);
@@ -514,27 +332,20 @@ function handleClick(e){
   state.player.path=findPath(tiles,state.player.x,state.player.y,wx,wy);
 }
 
-// ============================================================
-// MINING
-// ============================================================
 function updateMining(now){
   const p=state.player;
   if(state.pendingMine&&!p.moving&&p.path.length===0&&!state.currentMine){
     const{tx,ty}=state.pendingMine;
-    if(Math.abs(tx-p.x)+Math.abs(ty-p.y)===1)
-      state.currentMine={tx,ty,startTime:now,progress:0,cracking:false};
+    if(Math.abs(tx-p.x)+Math.abs(ty-p.y)===1)state.currentMine={tx,ty,startTime:now,progress:0,cracking:false};
     state.pendingMine=null;
   }
   if(!state.currentMine)return;
-  const{tx,ty,startTime}=state.currentMine;
-  const oreKey=`${tx},${ty}`;
+  const{tx,ty,startTime}=state.currentMine;const oreKey=`${tx},${ty}`;
   if(state.oreState[oreKey]?.depleted){state.currentMine=null;return;}
   const elapsed=now-startTime;
   state.currentMine.progress=Math.min(1,elapsed/CFG.ORE_MINE_TIME);
   if(Math.random()<0.04)spawnChip(tx*CFG.TILE+8,ty*CFG.TILE+8);
-  if(elapsed>=CFG.ORE_MINE_TIME&&!state.currentMine.cracking){
-    state.currentMine.cracking=true;state.currentMine.crackTime=now;
-  }
+  if(elapsed>=CFG.ORE_MINE_TIME&&!state.currentMine.cracking){state.currentMine.cracking=true;state.currentMine.crackTime=now;}
   if(state.currentMine.cracking&&now-state.currentMine.crackTime>80){
     state.oreState[oreKey]={depleted:true,respawnAt:now+CFG.ORE_RESPAWN_TIME};
     save.oreRespawn[oreKey]=now+CFG.ORE_RESPAWN_TIME;
@@ -549,123 +360,156 @@ function updateOreRespawn(now){
   for(const[k,st]of Object.entries(state.oreState))
     if(st.depleted&&now>=st.respawnAt){st.depleted=false;delete save.oreRespawn[k];writeSave(save);}
 }
-
 function spawnChip(wx,wy){
   if(state.mineParticles.length>=60)return;
-  state.mineParticles.push({
-    x:wx+(Math.random()-0.5)*8,y:wy+(Math.random()-0.5)*8,
-    vx:(Math.random()-0.5)*2,vy:-Math.random()*2.5-0.5,
-    life:1,size:Math.random()*2+1,
-    color:Math.random()<0.5?PAL.copper:PAL.ember,
-  });
+  state.mineParticles.push({x:wx+(Math.random()-0.5)*8,y:wy+(Math.random()-0.5)*8,vx:(Math.random()-0.5)*2,vy:-Math.random()*2.5-0.5,life:1,size:Math.random()*2+1,color:Math.random()<0.5?PAL.copper:PAL.ember});
 }
-
 function updateChips(dt){
-  for(let i=state.mineParticles.length-1;i>=0;i--){
-    const p=state.mineParticles[i];
-    p.x+=p.vx;p.y+=p.vy;p.vy+=0.08;p.life-=dt/500;
-    if(p.life<=0)state.mineParticles.splice(i,1);
-  }
+  for(let i=state.mineParticles.length-1;i>=0;i--){const p=state.mineParticles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=0.08;p.life-=dt/500;if(p.life<=0)state.mineParticles.splice(i,1);}
 }
 
-// ============================================================
-// EMBER PARTICLES
-// ============================================================
 function spawnEmber(){
   if(state.emberParticles.length>=25)return;
-  state.emberParticles.push({
-    x:state.camera.x+Math.random()*IC_W,y:state.camera.y+IC_H+4,
-    vx:(Math.random()-0.5)*0.4,vy:-(Math.random()*0.5+0.3),
-    life:1,size:Math.random()*2+1,wobble:Math.random()*Math.PI*2,
-  });
+  state.emberParticles.push({x:state.camera.x+Math.random()*IC_W,y:state.camera.y+IC_H+4,vx:(Math.random()-0.5)*0.4,vy:-(Math.random()*0.5+0.3),life:1,size:Math.random()*2+1,wobble:Math.random()*Math.PI*2});
 }
-
 function updateEmbers(dt){
   while(state.emberParticles.length<18)spawnEmber();
   for(let i=state.emberParticles.length-1;i>=0;i--){
-    const e=state.emberParticles[i];
-    e.wobble+=0.02;e.x+=e.vx+Math.sin(e.wobble)*0.3;e.y+=e.vy;e.life-=dt/10000;
+    const e=state.emberParticles[i];e.wobble+=0.02;e.x+=e.vx+Math.sin(e.wobble)*0.3;e.y+=e.vy;e.life-=dt/10000;
     if(e.life<=0||e.y<state.camera.y-4)state.emberParticles.splice(i,1);
   }
 }
 
-// ============================================================
-// LIGHTING  (single-pass overlay; replaced by 3-pass in Part C)
-// ============================================================
-function applyLighting(time){
+// ── LIGHTING COMPOSITOR (3 passes) ──────────────────────────────────────────
+// Flicker formula: layered sines, different freqs per source — NO per-frame random
+function flk(t,f1,f2,o){return 1+0.08*Math.sin(t*f1+(o||0))*Math.sin(t*f2+(o||0)*1.3);}
+
+function applyLightingPasses(time){
   const S=CFG.TILE,camY=Math.round(state.camera.y);
   const plx=Math.round(state.player.renderX+S/2);
   const ply=Math.round(state.player.renderY+S/2-camY);
-  const flk=(f1,f2)=>1+0.08*Math.sin(time*f1)*Math.sin(time*f2);
-
-  // Darkness base (Apollo ink)
-  ctx.fillStyle=PAL.DARK_FILL;ctx.fillRect(0,0,IC_W,IC_H);
-
-  // Punch player light hole
-  const pr=70*flk(0.003,0.007);
-  const pg=ctx.createRadialGradient(plx,ply,0,plx,ply,pr);
-  pg.addColorStop(0,'rgba(0,0,0,0.82)');pg.addColorStop(0.5,'rgba(0,0,0,0.4)');pg.addColorStop(1,'rgba(0,0,0,0)');
-  ctx.globalCompositeOperation='destination-out';
-  ctx.fillStyle=pg;ctx.fillRect(0,0,IC_W,IC_H);
-  ctx.globalCompositeOperation='source-over';
-
-  // Temple glow (Apollo arcane)
   const tcx=Math.round(21*S+S/2),tcy=Math.round(7*S+S/2-camY);
-  if(tcx>-80&&tcx<IC_W+80&&tcy>-80&&tcy<IC_H+80){
-    const tg=ctx.createRadialGradient(tcx,tcy,0,tcx,tcy,50);
-    tg.addColorStop(0,PAL.TEMPLE_GLOW);tg.addColorStop(1,'rgba(0,0,0,0)');
-    ctx.fillStyle=tg;ctx.fillRect(0,0,IC_W,IC_H);
+
+  // ── PASS 2: Darkness canvas ─────────────────────────────────
+  darkCtx.clearRect(0,0,IC_W,IC_H);
+  // Fill with Apollo ink at 85% — forms the dark world base
+  darkCtx.fillStyle='rgba(16,20,31,0.85)';
+  darkCtx.fillRect(0,0,IC_W,IC_H);
+
+  // Punch light holes with destination-out radial gradients
+  darkCtx.globalCompositeOperation='destination-out';
+
+  // Player hole — warm, ~70px, flickers with layered sines
+  const pr=Math.round(70*flk(time,0.003,0.007));
+  const ph=darkCtx.createRadialGradient(plx,ply,0,plx,ply,pr);
+  ph.addColorStop(0,'rgba(0,0,0,1)');ph.addColorStop(0.55,'rgba(0,0,0,0.72)');ph.addColorStop(1,'rgba(0,0,0,0)');
+  darkCtx.fillStyle=ph;darkCtx.fillRect(plx-pr,ply-pr,pr*2,pr*2);
+
+  // Temple hole — ~50px, slower flicker
+  if(tcy>-60&&tcy<IC_H+60){
+    const tr=Math.round(50*flk(time,0.002,0.005,1));
+    const th=darkCtx.createRadialGradient(tcx,tcy,0,tcx,tcy,tr);
+    th.addColorStop(0,'rgba(0,0,0,1)');th.addColorStop(1,'rgba(0,0,0,0)');
+    darkCtx.fillStyle=th;darkCtx.fillRect(tcx-tr,tcy-tr,tr*2,tr*2);
   }
 
-  // Ore shimmer (Apollo ember/copper tones)
+  // Brazier holes — ~18px each
+  for(const b of BRAZIERS){
+    const bx=Math.round(b.x*S+S/2),by=Math.round(b.y*S+S/2-camY);
+    if(by<-28||by>IC_H+28)continue;
+    const br=Math.round(18*flk(time,0.005,0.011,b.x));
+    const bh=darkCtx.createRadialGradient(bx,by,0,bx,by,br);
+    bh.addColorStop(0,'rgba(0,0,0,1)');bh.addColorStop(1,'rgba(0,0,0,0)');
+    darkCtx.fillStyle=bh;darkCtx.fillRect(bx-br,by-br,br*2,br*2);
+  }
+
+  // Ore holes — ~20px each, individual flicker offsets
   for(const pos of orePositions){
     if(state.oreState[`${pos.x},${pos.y}`]?.depleted)continue;
     const ox=Math.round(pos.x*S+S/2),oy=Math.round(pos.y*S+S/2-camY);
-    if(ox<-30||ox>IC_W+30||oy<-30||oy>IC_H+30)continue;
-    const pulse=0.10+0.04*Math.sin(time*0.002+pos.x*1.3)*flk(0.004,0.009);
-    const og=ctx.createRadialGradient(ox,oy,0,ox,oy,16);
-    og.addColorStop(0,`rgba(190,119,43,${pulse.toFixed(2)})`);  // copper RGB
-    og.addColorStop(1,'rgba(0,0,0,0)');
-    ctx.fillStyle=og;ctx.fillRect(0,0,IC_W,IC_H);
+    if(oy<-28||oy>IC_H+28)continue;
+    const or2=Math.round(20*flk(time,0.004,0.009,pos.x*1.7));
+    const oh=darkCtx.createRadialGradient(ox,oy,0,ox,oy,or2);
+    oh.addColorStop(0,'rgba(0,0,0,1)');oh.addColorStop(1,'rgba(0,0,0,0)');
+    darkCtx.fillStyle=oh;darkCtx.fillRect(ox-or2,oy-or2,or2*2,or2*2);
   }
 
-  // Warm dusk tint (char/crypt)
+  darkCtx.globalCompositeOperation='source-over';
+  // Composite darkness over base pass (source-over — darkness alpha punched by holes)
+  ctx.drawImage(darkCanvas,0,0);
+
+  // ── PASS 3: Glow pass (additive) ──────────────────────────
+  glowCtx.clearRect(0,0,IC_W,IC_H);
+
+  // Player warm glow (Apollo glow #da863e)
+  const pg=glowCtx.createRadialGradient(plx,ply,0,plx,ply,50);
+  pg.addColorStop(0,'rgba(218,134,62,0.22)');pg.addColorStop(1,'rgba(0,0,0,0)');
+  glowCtx.fillStyle=pg;glowCtx.fillRect(0,0,IC_W,IC_H);
+
+  // Temple arcane glow (Apollo arcane #7a367b)
+  if(tcy>-55&&tcy<IC_H+55){
+    const tg=glowCtx.createRadialGradient(tcx,tcy,0,tcx,tcy,40);
+    tg.addColorStop(0,'rgba(122,54,123,0.20)');tg.addColorStop(1,'rgba(0,0,0,0)');
+    glowCtx.fillStyle=tg;glowCtx.fillRect(0,0,IC_W,IC_H);
+  }
+
+  // Brazier glows (Apollo flame #de9e41)
+  for(const b of BRAZIERS){
+    const bx=Math.round(b.x*S+S/2),by=Math.round(b.y*S+S/2-camY);
+    if(by<-30||by>IC_H+30)continue;
+    const bf=0.20+0.06*Math.sin(time*0.005+b.x*2.3);
+    const bg=glowCtx.createRadialGradient(bx,by,0,bx,by,22);
+    bg.addColorStop(0,`rgba(222,158,65,${bf.toFixed(2)})`);bg.addColorStop(1,'rgba(0,0,0,0)');
+    glowCtx.fillStyle=bg;glowCtx.fillRect(0,0,IC_W,IC_H);
+  }
+
+  // Ore glows (Apollo copper #be772b) — pulsing
+  for(const pos of orePositions){
+    if(state.oreState[`${pos.x},${pos.y}`]?.depleted)continue;
+    const ox=Math.round(pos.x*S+S/2),oy=Math.round(pos.y*S+S/2-camY);
+    if(oy<-28||oy>IC_H+28)continue;
+    const op=0.18+0.06*Math.sin(time*0.002+pos.x*1.3)*flk(time,0.004,0.009,pos.x);
+    const og=glowCtx.createRadialGradient(ox,oy,0,ox,oy,18);
+    og.addColorStop(0,`rgba(190,119,43,${op.toFixed(2)})`);og.addColorStop(1,'rgba(0,0,0,0)');
+    glowCtx.fillStyle=og;glowCtx.fillRect(0,0,IC_W,IC_H);
+  }
+
+  // Ember particles on glow pass — they bloom through darkness via 'lighter' blend
+  for(const e of state.emberParticles){
+    const ex2=Math.round(e.x),ey2=Math.round(e.y-camY);
+    if(ex2<-3||ex2>IC_W+3||ey2<-3||ey2>IC_H+3)continue;
+    glowCtx.globalAlpha=e.life*0.7;
+    glowCtx.fillStyle=Math.random()<0.35?PAL.coal:PAL.ember;
+    glowCtx.fillRect(ex2,ey2,Math.ceil(e.size),Math.ceil(e.size));
+  }
+  glowCtx.globalAlpha=1;
+
+  // Composite glow pass onto ic additively
+  ctx.globalCompositeOperation='lighter';
+  ctx.drawImage(glowCanvas,0,0);
+  ctx.globalCompositeOperation='source-over';
+
+  // Dusk tint — very slight warm overlay over everything
   ctx.fillStyle=PAL.DUSK_TINT;ctx.fillRect(0,0,IC_W,IC_H);
 }
 
-// ============================================================
-// QUEST SYSTEM
-// ============================================================
+// ── Quest system ─────────────────────────────────────────────────────────────
 function getQuestState(id){return save.quests[id]?.state||null;}
 function setQuestState(id,s){if(!save.quests[id])save.quests[id]={};save.quests[id].state=s;writeSave(save);}
-
 const dlg={active:false,lines:[],lineIndex:0,onDone:null,title:'',openTime:0};
 function showDialogue(title,lines,onDone){dlg.active=true;dlg.title=title;dlg.lines=lines;dlg.lineIndex=0;dlg.onDone=onDone||null;dlg.openTime=performance.now();}
 function advanceDialogue(){dlg.lineIndex++;if(dlg.lineIndex>=dlg.lines.length){dlg.active=false;if(dlg.onDone){const cb=dlg.onDone;dlg.onDone=null;cb();}}}
-
 function interactOdessa(){
   if(Math.abs(state.player.x-21)>2||Math.abs(state.player.y-7)>2){state.player.path=findPath(tiles,state.player.x,state.player.y,21,8);return;}
   const qs=getQuestState('the_reading');
   if(qs===null||qs==='INTRO'){
     setQuestState('the_reading','INTRO');
-    showDialogue('Clerk Odessa',[
-      '"Hold still. First readings always sting."',
-      '"Ten thousand marks. Perfectly ordinary. Everything you take from the world adds to it. Everything you give back pays it down."',
-      '"Go to the eastern hill and mine five copper. Watch the number. You\'ll understand faster than I can explain."',
-    ],()=>{setQuestState('the_reading','MINE_COPPER');if(!save.quests.the_reading.copperMined)save.quests.the_reading.copperMined=0;writeSave(save);});
-    return;
+    showDialogue('Clerk Odessa',['"Hold still. First readings always sting."','"Ten thousand marks. Perfectly ordinary. Everything you take from the world adds to it. Everything you give back pays it down."','"Go to the eastern hill and mine five copper. Watch the number. You\'ll understand faster than I can explain."'],()=>{setQuestState('the_reading','MINE_COPPER');if(!save.quests.the_reading.copperMined)save.quests.the_reading.copperMined=0;writeSave(save);});return;
   }
   if(qs==='MINE_COPPER'){const m=save.quests.the_reading.copperMined||0;showDialogue('Clerk Odessa',[`"The eastern hill. You need ${Math.max(0,5-m)} more copper. The number will move — you'll feel it."`]);return;}
-  if(qs==='RETURN'){
-    showDialogue('Clerk Odessa',[
-      '"There. Felt it move, didn\'t you? Some people weep the first time. Some never stop chasing it."',
-      '"A word of advice, freely given: the number is the only honest thing in Tallis. Trust it more than you trust me."',
-    ],()=>{adjustTithe(-100,'quest_the_reading');setQuestState('the_reading','DONE');save.quests.the_reading.complete=true;writeSave(save);});
-    return;
-  }
+  if(qs==='RETURN'){showDialogue('Clerk Odessa',['"There. Felt it move, didn\'t you? Some people weep the first time. Some never stop chasing it."','"A word of advice, freely given: the number is the only honest thing in Tallis. Trust it more than you trust me."'],()=>{adjustTithe(-100,'quest_the_reading');setQuestState('the_reading','DONE');save.quests.the_reading.complete=true;writeSave(save);});return;}
   if(qs==='DONE'){showDialogue('Clerk Odessa',['"The ledger remembers you. Keep paying."']);}
 }
-
 function questOnCopperMined(){
   if(getQuestState('the_reading')!=='MINE_COPPER')return;
   if(!save.quests.the_reading.copperMined)save.quests.the_reading.copperMined=0;
@@ -673,9 +517,7 @@ function questOnCopperMined(){
   if(save.quests.the_reading.copperMined>=5)setQuestState('the_reading','RETURN');
 }
 
-// ============================================================
-// HUD
-// ============================================================
+// ── HUD ─────────────────────────────────────────────────────────────────────
 function renderHUD(now){
   const hs=state.hudState;
   const hudAge=Math.min(1,easeOut((now-state.hudOpenTime)/200));
@@ -686,69 +528,44 @@ function renderHUD(now){
     if(t>=1){hs.titheDisplay=save.tithe;hs.titheAnimStart=null;}
   }
   if(hs.glowPulse>0)hs.glowPulse=Math.max(0,hs.glowPulse-0.025);
-
   const dispVal=Math.round(hs.titheDisplay);
-  // Interpolate blood→brand using Apollo anchors
   const tRatio=1-(dispVal-CFG.TITHE_FLOOR)/(CFG.TITHE_START-CFG.TITHE_FLOOR);
   const r=Math.round(TITHE_HOT.r+(TITHE_COLD.r-TITHE_HOT.r)*tRatio);
   const g2=Math.round(TITHE_HOT.g+(TITHE_COLD.g-TITHE_HOT.g)*tRatio);
   const b2=Math.round(TITHE_HOT.b+(TITHE_COLD.b-TITHE_HOT.b)*tRatio);
   const titheCol=`rgb(${r},${g2},${b2})`;
-
   ctx.globalAlpha=hudAge;
-
-  // Tithe panel
   const pW=130,pH=36,pX=Math.floor(IC_W/2-pW/2),pY=5;
   ctx.fillStyle=PAL.PANEL_BG;ctx.fillRect(pX,pY,pW,pH);
   ctx.strokeStyle=PAL.copper;ctx.lineWidth=1;ctx.strokeRect(pX+.5,pY+.5,pW-1,pH-1);
   ctx.strokeStyle=PAL.coal;ctx.strokeRect(pX+2.5,pY+2.5,pW-5,pH-5);
-  ctx.fillStyle=PAL.clay;ctx.font='7px Georgia,serif';ctx.textAlign='center';
-  ctx.fillText('THE TITHE',IC_W/2,pY+10);
+  ctx.fillStyle=PAL.clay;ctx.font='7px Georgia,serif';ctx.textAlign='center';ctx.fillText('THE TITHE',IC_W/2,pY+10);
   ctx.fillStyle=PAL.char;ctx.fillRect(pX+10,pY+12,pW-20,1);
-
   if(hs.glowPulse>0){
     ctx.save();ctx.shadowColor=titheCol;ctx.shadowBlur=Math.round(10*hs.glowPulse);
-    ctx.fillStyle=titheCol;ctx.font='bold 16px Georgia,serif';ctx.textAlign='center';
-    ctx.fillText(dispVal.toLocaleString(),IC_W/2,pY+30);
-    ctx.restore();
+    ctx.fillStyle=titheCol;ctx.font='bold 16px Georgia,serif';ctx.textAlign='center';ctx.fillText(dispVal.toLocaleString(),IC_W/2,pY+30);ctx.restore();
   }
-  ctx.fillStyle=titheCol;ctx.font='bold 16px Georgia,serif';ctx.textAlign='center';
-  ctx.fillText(dispVal.toLocaleString(),IC_W/2,pY+30);
-
-  // Mining skill
+  ctx.fillStyle=titheCol;ctx.font='bold 16px Georgia,serif';ctx.textAlign='center';ctx.fillText(dispVal.toLocaleString(),IC_W/2,pY+30);
   const ms=save.skills.mining||{level:1,xp:0};
-  ctx.fillStyle=PAL.PANEL_LT;ctx.fillRect(4,5,74,28);
-  ctx.strokeStyle=PAL.copper;ctx.lineWidth=1;ctx.strokeRect(4.5,5.5,73,27);
+  ctx.fillStyle=PAL.PANEL_LT;ctx.fillRect(4,5,74,28);ctx.strokeStyle=PAL.copper;ctx.lineWidth=1;ctx.strokeRect(4.5,5.5,73,27);
   ctx.fillStyle=PAL.clay;ctx.font='7px Georgia,serif';ctx.textAlign='left';ctx.fillText('MINING',9,15);
   ctx.fillStyle=PAL.tan;ctx.font='10px Georgia,serif';ctx.fillText(`Lv ${ms.level}`,9,26);
   const nxp=xpForLevel(ms.level+1),txp=xpForLevel(ms.level);
-  const xpPct=(ms.xp-txp)/(nxp-txp);
-  ctx.fillStyle=PAL.shadow;ctx.fillRect(38,18,36,5);
-  ctx.fillStyle=PAL.copper;ctx.fillRect(38,18,Math.floor(36*xpPct),5);
-  ctx.strokeStyle=PAL.coal;ctx.strokeRect(38,18,36,5);
-
-  // Ore count
-  ctx.fillStyle=PAL.PANEL_LT;ctx.fillRect(IC_W-78,5,74,28);
-  ctx.strokeStyle=PAL.copper;ctx.lineWidth=1;ctx.strokeRect(IC_W-77.5,5.5,73,27);
+  ctx.fillStyle=PAL.shadow;ctx.fillRect(38,18,36,5);ctx.fillStyle=PAL.copper;ctx.fillRect(38,18,Math.floor(36*(ms.xp-txp)/(nxp-txp)),5);ctx.strokeStyle=PAL.coal;ctx.strokeRect(38,18,36,5);
+  ctx.fillStyle=PAL.PANEL_LT;ctx.fillRect(IC_W-78,5,74,28);ctx.strokeStyle=PAL.copper;ctx.lineWidth=1;ctx.strokeRect(IC_W-77.5,5.5,73,27);
   ctx.fillStyle=PAL.clay;ctx.font='7px Georgia,serif';ctx.textAlign='left';ctx.fillText('COPPER',IC_W-73,15);
   ctx.fillStyle=PAL.flame;ctx.font='10px Georgia,serif';ctx.fillText(`${save.oreCounts.copper||0} mined`,IC_W-73,26);
-
   ctx.globalAlpha=1;
 }
 
-// ============================================================
-// DIALOGUE / QUEST TRACKER
-// ============================================================
 function renderDialogue(now){
   if(!dlg.active){
     if(getQuestState('the_reading')==='MINE_COPPER'){
       const m=save.quests.the_reading?.copperMined||0;
-      ctx.fillStyle=PAL.PANEL_LT;ctx.fillRect(IC_W-120,IC_H-46,116,42);
-      ctx.strokeStyle=PAL.copper;ctx.lineWidth=1;ctx.strokeRect(IC_W-119.5,IC_H-45.5,115,41);
+      ctx.fillStyle=PAL.PANEL_LT;ctx.fillRect(IC_W-120,IC_H-46,116,42);ctx.strokeStyle=PAL.copper;ctx.lineWidth=1;ctx.strokeRect(IC_W-119.5,IC_H-45.5,115,41);
       ctx.fillStyle=PAL.clay;ctx.font='7px Georgia,serif';ctx.textAlign='left';ctx.fillText('THE READING',IC_W-115,IC_H-34);
       ctx.fillStyle=PAL.tan;ctx.font='8px Georgia,serif';ctx.fillText(`Copper ore: ${m}/5`,IC_W-115,IC_H-22);
-      ctx.fillStyle=PAL.shadow;ctx.fillRect(IC_W-115,IC_H-16,100,5);
-      ctx.fillStyle=PAL.copper;ctx.fillRect(IC_W-115,IC_H-16,Math.floor(100*m/5),5);
+      ctx.fillStyle=PAL.shadow;ctx.fillRect(IC_W-115,IC_H-16,100,5);ctx.fillStyle=PAL.copper;ctx.fillRect(IC_W-115,IC_H-16,Math.floor(100*m/5),5);
     }
     return;
   }
@@ -756,38 +573,31 @@ function renderDialogue(now){
   const slideY=Math.round((1-age)*8);
   const bW=440,bH=66,bX=Math.floor(IC_W/2-bW/2),bY=IC_H-bH-8+slideY;
   ctx.globalAlpha=age;
-  ctx.fillStyle=PAL.DLG_BG;ctx.fillRect(bX,bY,bW,bH);
-  ctx.strokeStyle=PAL.copper;ctx.lineWidth=1;ctx.strokeRect(bX+.5,bY+.5,bW-1,bH-1);
-  ctx.strokeStyle=PAL.coal;ctx.strokeRect(bX+2.5,bY+2.5,bW-5,bH-5);
-  ctx.fillStyle=PAL.copper;ctx.font='bold 8px Georgia,serif';ctx.textAlign='left';
-  ctx.fillText(dlg.title,bX+9,bY+14);
+  ctx.fillStyle=PAL.DLG_BG;ctx.fillRect(bX,bY,bW,bH);ctx.strokeStyle=PAL.copper;ctx.lineWidth=1;ctx.strokeRect(bX+.5,bY+.5,bW-1,bH-1);ctx.strokeStyle=PAL.coal;ctx.strokeRect(bX+2.5,bY+2.5,bW-5,bH-5);
+  ctx.fillStyle=PAL.copper;ctx.font='bold 8px Georgia,serif';ctx.textAlign='left';ctx.fillText(dlg.title,bX+9,bY+14);
   ctx.fillStyle=PAL.bone;ctx.font='9px Georgia,serif';
-  const words=(dlg.lines[dlg.lineIndex]||'').split(' ');
-  let cur='',ly=bY+28;
+  const words=(dlg.lines[dlg.lineIndex]||'').split(' ');let cur='',ly=bY+28;
   for(const w of words){const test=cur?cur+' '+w:w;if(ctx.measureText(test).width>bW-18){ctx.fillText(cur,bX+9,ly);cur=w;ly+=13;}else cur=test;}
   if(cur)ctx.fillText(cur,bX+9,ly);
-  const prompt=dlg.lineIndex<dlg.lines.length-1?'[ click ]':'[ close ]';
   ctx.fillStyle=PAL.copper;ctx.font='7px Georgia,serif';ctx.textAlign='right';
-  ctx.fillText(prompt,bX+bW-6,bY+bH-5);
+  ctx.fillText(dlg.lineIndex<dlg.lines.length-1?'[ click ]':'[ close ]',bX+bW-6,bY+bH-5);
   ctx.globalAlpha=1;
 }
 
-// ============================================================
-// RENDER
-// ============================================================
+// ── Render ───────────────────────────────────────────────────────────────────
 function render(now){
   const S=CFG.TILE,camY=Math.round(state.camera.y);
   let shX=0,shY=0;
   if(state.shakeFrames>0){shX=state.shakeFrames%2===0?1:-1;shY=state.shakeFrames%3===0?1:-1;state.shakeFrames--;}
 
+  // PASS 1: base — tiles and entities to ic
   ctx.fillStyle=PAL.void;ctx.fillRect(0,0,IC_W,IC_H);
 
   const sy=Math.max(0,Math.floor(camY/S)),ey=Math.min(CFG.MAP_H,Math.ceil((camY+IC_H)/S));
   for(let y=sy;y<ey;y++){
     for(let x=0;x<CFG.MAP_W;x++){
       let tt=tiles[y][x];
-      const oreKey=`${x},${y}`;
-      const depleted=state.oreState[oreKey]?.depleted;
+      const oreKey=`${x},${y}`,depleted=state.oreState[oreKey]?.depleted;
       const cracking=state.currentMine?.cracking&&state.currentMine.tx===x&&state.currentMine.ty===y;
       if(tt===T.COPPER_ORE&&depleted)tt=T.STONE;
       const px=Math.round(x*S+shX),py=Math.round(y*S-camY+shY);
@@ -817,17 +627,11 @@ function render(now){
   drawPlayer(ctx,Math.round(state.player.renderX+shX),Math.round(state.player.renderY-camY+shY),state.player.facing,state.player.movePhase,breathBob);
   const odessaBob=Math.sin((now/1200+0.5)*Math.PI*2)>0?0:1;
   drawNPC(ctx,Math.round(21*S+shX),Math.round(7*S-camY+shY),odessaBob);
+  // (Ember particles rendered on glow pass, not here)
 
-  for(const e of state.emberParticles){
-    const ex2=Math.round(e.x+shX),ey2=Math.round(e.y-camY+shY);
-    if(ex2<-2||ex2>IC_W+2||ey2<-2||ey2>IC_H+2)continue;
-    ctx.globalAlpha=e.life*0.9;
-    ctx.fillStyle=Math.random()<0.35?PAL.coal:PAL.ember;
-    ctx.fillRect(ex2,ey2,Math.ceil(e.size),Math.ceil(e.size));
-  }
-  ctx.globalAlpha=1;
+  // PASSES 2 & 3: darkness + glow compositor
+  applyLightingPasses(now);
 
-  applyLighting(now);
   renderHUD(now);
   renderDialogue(now);
 
@@ -835,9 +639,7 @@ function render(now){
   gcCtx.drawImage(ic,offsetX,offsetY,IC_W*scale,IC_H*scale);
 }
 
-// ============================================================
-// GAME LOOP
-// ============================================================
+// ── Game loop ────────────────────────────────────────────────────────────────
 function tick(now){
   const dt=Math.min(now-(state.lastTime||now),100);
   state.lastTime=now;state.frame++;
